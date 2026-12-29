@@ -1,0 +1,65 @@
+# =====================================================================
+#  CI/CD sederhana: test (cloud GitHub) -> deploy (runner di server sendiri)
+#  Berjalan setiap ada push ke branch main, atau manual lewat tombol "Run workflow".
+# =====================================================================
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------- CI: uji kode. Jalan di server cloud milik GitHub ----------
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+
+      - name: Cek isi HTML
+        run: |
+          grep -q '<title>' index.html
+          grep -q 'id="judul"' index.html
+          grep -q '</html>' index.html
+          echo "Struktur HTML lengkap"
+
+      - name: Build image Docker
+        run: docker build -t cicd-lab:test .
+
+      - name: Jalankan container dan uji lewat HTTP
+        run: |
+          docker run -d --name uji -p 8080:80 cicd-lab:test
+          sleep 3
+          curl -fsS http://localhost:8080 | grep -q 'id="judul"'
+          curl -fsS http://localhost:8080 | grep -q '</html>'
+          echo "Container merespons dengan benar"
+
+      - name: Bersihkan
+        if: always()
+        run: docker rm -f uji || true
+
+  # ---------- CD: deploy. Jalan di SERVER kamu (self-hosted runner) ----------
+  # "needs: test" -> hanya berjalan jika job test LULUS.
+  deploy:
+    needs: test
+    runs-on: self-hosted
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+
+      - name: Build dan jalankan ulang container
+        run: docker compose up -d --build
+
+      - name: Cek hasil deploy
+        run: |
+          for i in $(seq 1 15); do
+            curl -fsS http://localhost:8080 > /dev/null && break
+            sleep 2
+          done
+          curl -fsS http://localhost:8080 | grep -q 'id="judul"'
+          docker compose ps
+          echo "Deploy berhasil"

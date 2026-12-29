@@ -1,0 +1,18 @@
+# Web statis untuk lab CI/CD. Di-deploy oleh GitHub Actions (job "deploy").
+# Dijalankan manual dengan:  docker compose up -d --build
+name: cicd-lab
+
+services:
+  web:
+    build: .
+    image: cicd-lab:latest
+    container_name: cicd-web
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "8080:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
